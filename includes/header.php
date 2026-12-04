@@ -135,7 +135,9 @@ foreach($_header_periods as $_hp){
 $base_url = '';
 $current_path = $_SERVER['PHP_SELF'] ?? '';
 
-$_modules = ['admin' => 7, 'secretary' => 11, 'hod' => 5, 'quality' => 9, 'advisor' => 9, 'student' => 9];
+// 'reports' (shared Results Explorer) must stay last: '/admin/reports/' etc. match their role folder first.
+$_modules = ['admin' => 7, 'secretary' => 11, 'hod' => 5, 'quality' => 9, 'advisor' => 9, 'student' => 9,
+             'dean' => 6, 'provost' => 9, 'vc' => 4, 'reports' => 9];
 foreach ($_modules as $_mod => $_len) {
     $needle = '/' . $_mod . '/';
     if (strpos($current_path, $needle) !== false) {
@@ -525,8 +527,12 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/admin/semesters/index.php">Semesters</a>
                     </div>
                 </li>
-                <li>
-                    <a href="<?php echo $base_url; ?>/admin/reports/index.php">Reports</a>
+                <li class="dropdown">
+                    <a href="#">Reports ▾</a>
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a>
+                        <a href="<?php echo $base_url; ?>/admin/reports/index.php">All Reports</a>
+                    </div>
                 </li>
                 <li class="dropdown">
                     <a href="#">System ▾</a>
@@ -555,6 +561,7 @@ foreach ($_modules as $_mod => $_len) {
                 <li class="dropdown">
                     <a href="#">Reports ▾</a>
                     <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a>
                         <a href="<?php echo $base_url; ?>/hod/reports/department_report.php">Department Overview</a>
                         <a href="<?php echo $base_url; ?>/hod/reports/course_report.php">Course Reports</a>
                         <a href="<?php echo $base_url; ?>/hod/reports/lecturer_report.php">Lecturer Reports</a>
@@ -589,6 +596,7 @@ foreach ($_modules as $_mod => $_len) {
                 <li class="dropdown">
                     <a href="#">Reports ▾</a>
                     <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/institution_overview.php">Institution Overview</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/institution_services.php">Institutional Services</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/department_comparison.php">Department Comparison</a>
@@ -609,6 +617,7 @@ foreach ($_modules as $_mod => $_len) {
                 <li class="dropdown">
                     <a href="#">Reports ▾</a>
                     <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a>
                         <a href="<?php echo $base_url; ?>/advisor/reports/class_report.php">Class Report</a>
                         <a href="<?php echo $base_url; ?>/advisor/reports/completion_report.php">Completion Report</a>
                         <a href="<?php echo $base_url; ?>/advisor/reports/my_courses.php">My Course Results</a>
@@ -659,12 +668,14 @@ foreach ($_modules as $_mod => $_len) {
             <?php elseif ($user_role == ROLE_DEAN): ?>
                 <!-- Dean Menu -->
                 <li><a href="<?php echo $base_url; ?>/dean/index.php">My Faculty</a></li>
+                <li><a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a></li>
 
             <?php elseif ($user_role == ROLE_PROVOST || $user_role == ROLE_VC): ?>
                 <!-- Provost / Vice-Chancellor Menu -->
                 <li class="dropdown">
                     <a href="#">Reports ▾</a>
                     <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/institution_overview.php">Institution Overview</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/department_comparison.php">Department Comparison</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/institution_services.php">Institutional Services</a>
