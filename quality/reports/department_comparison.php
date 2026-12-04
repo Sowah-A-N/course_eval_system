@@ -21,6 +21,7 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 require_once '../../includes/csrf.php';
 
 // Start session and check login
@@ -411,6 +412,7 @@ require_once '../../includes/header.php';
 </style>
 
 <!-- Page Header -->
+<?php ces_explorer_notice(); ?>
 <div class="page-header">
     <h1>Department Comparison Report</h1>
     <p>Compare evaluation performance across all departments</p>

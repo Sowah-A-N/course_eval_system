@@ -4,6 +4,7 @@ require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
 require_once '../../includes/open_answers.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_ADMIN){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -87,6 +88,7 @@ require_once '../../includes/header.php';
 .rating-fill{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);height:100%;display:flex;align-items:center;justify-content:center;color:white;font-weight:600;font-size:14px}
 .warning-box{background:#fff3cd;border:1px solid #ffeaa7;color:#856404;padding:15px;border-radius:8px;margin:20px 0}
 </style>
+<?php ces_explorer_notice(); ?>
 <div class="page-header">
 <h1>📚 Course Evaluation Report</h1>
 <p>View detailed evaluation results for specific courses</p>

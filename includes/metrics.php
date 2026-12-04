@@ -27,6 +27,9 @@ function ces_metrics_filters($conn)
         'semester_id' => isset($_GET['semester_id']) ? (int)$_GET['semester_id'] : (int)($active['semester_id'] ?? 0),
         'level_id'    => (int)($_GET['level_id'] ?? 0),
         'course_type' => in_array($_GET['course_type'] ?? '', ['regular', 'short'], true) ? $_GET['course_type'] : '',
+        // Focus filters: one lecturer's courses / scores on one question only.
+        'lecturer_id' => (int)($_GET['lecturer_id'] ?? 0),
+        'qid'         => (int)($_GET['qid'] ?? 0),
     ];
     // A semester belongs to one academic year; ignore a mismatched pair.
     if ($f['semester_id'] > 0) {
@@ -111,6 +114,16 @@ function ces_metrics_courses($conn, $f, $scope)
         $types .= 's';
         $params[] = $f['course_type'];
     }
+    if ($f['lecturer_id'] > 0) {
+        [$l_sql, $l_types, $l_params] = ces_metrics_lecturer_sql($f);
+        $where .= " AND c.id IN (SELECT cl.course_id FROM course_lecturers cl WHERE cl.lecturer_user_id = ? $l_sql)";
+        $types .= 'i' . $l_types;
+        $params = array_merge($params, [$f['lecturer_id']], $l_params);
+    }
+    // Question focus: count only ratings for that one question.
+    $q_sql = $f['qid'] > 0 ? ' AND r.question_id = ?' : '';
+    $q_types = $f['qid'] > 0 ? 'i' : '';
+    $q_params = $f['qid'] > 0 ? [$f['qid']] : [];
     // Scheduled-for-this-semester test (courses.semester_id holds the semester number).
     $sched = '1=1';
     $sched_types = '';
@@ -135,12 +148,12 @@ function ces_metrics_courses($conn, $f, $scope)
                        FROM responses r
                        JOIN evaluations e ON e.evaluation_id = r.evaluation_id
                        JOIN evaluation_questions eq ON eq.question_id = r.question_id
-                       WHERE e.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating' $p_sql
+                       WHERE e.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating' $p_sql $q_sql
                        GROUP BY e.course_id) rt ON rt.course_id = c.id
             WHERE ($where) AND (ev.n > 0 OR $sched)
             ORDER BY c.course_code";
-    $all_types = $p_types . $p_types . $types . $sched_types;
-    $all_params = array_merge($p_params, $p_params, $params, $sched_params);
+    $all_types = $p_types . $p_types . $q_types . $types . $sched_types;
+    $all_params = array_merge($p_params, $p_params, $q_params, $params, $sched_params);
 
     $rows = [];
     $stmt = mysqli_prepare($conn, $sql);
@@ -195,20 +208,93 @@ function ces_metrics_rollup(array $courses, $key = null)
     return array_map('ces_metrics_finish', $groups);
 }
 
-/** Per-question figures for one course in the period (rating questions only), with the 1–5 spread. */
-function ces_metrics_questions($conn, $course_id, $f)
+/** Course-assignment period condition on course_lecturers cl (matches the selected period, if any). */
+function ces_metrics_lecturer_sql($f)
 {
+    $sql = ' AND cl.is_active = 1';
+    $types = '';
+    $params = [];
+    if ($f['year_id'] > 0) {
+        $sql .= ' AND cl.academic_year_id = ?';
+        $types .= 'i';
+        $params[] = $f['year_id'];
+    }
+    if ($f['semester_id'] > 0) {
+        $sql .= ' AND cl.semester_id = ?';
+        $types .= 'i';
+        $params[] = $f['semester_id'];
+    }
+    return [$sql, $types, $params];
+}
+
+/** "?, ?, ?" placeholders plus types for a list of ids. */
+function ces_metrics_in(array $ids)
+{
+    return [implode(',', array_fill(0, count($ids), '?')), str_repeat('i', count($ids))];
+}
+
+/**
+ * Group courses by lecturer. A course taught by two lecturers counts for each,
+ * so lecturer rows can add up to more than the total. Courses with no lecturer
+ * assigned fall under id 0.
+ */
+function ces_metrics_by_lecturer($conn, array $courses, $f)
+{
+    if (empty($courses)) {
+        return [];
+    }
+    [$l_sql, $l_types, $l_params] = ces_metrics_lecturer_sql($f);
+    [$in, $in_types] = ces_metrics_in(array_keys($courses));
+    $stmt = mysqli_prepare($conn,
+        "SELECT DISTINCT cl.course_id, cl.lecturer_user_id,
+                TRIM(CONCAT(COALESCE(u.f_name, ''), ' ', COALESCE(u.l_name, ''))) AS name
+         FROM course_lecturers cl JOIN user_details u ON u.user_id = cl.lecturer_user_id
+         WHERE cl.course_id IN ($in) $l_sql");
+    $params = array_merge(array_keys($courses), $l_params);
+    mysqli_stmt_bind_param($stmt, $in_types . $l_types, ...$params);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $taught = [];
+    $names = [0 => 'No lecturer assigned'];
+    while ($r = mysqli_fetch_assoc($res)) {
+        $taught[(int)$r['course_id']][] = (int)$r['lecturer_user_id'];
+        $names[(int)$r['lecturer_user_id']] = $r['name'] !== '' ? $r['name'] : 'Lecturer #' . $r['lecturer_user_id'];
+    }
+    mysqli_stmt_close($stmt);
+
+    $expanded = [];
+    foreach ($courses as $c) {
+        foreach ($taught[$c['id']] ?? [0] as $lid) {
+            $c['lecturer_id'] = $lid;
+            $expanded[] = $c;
+        }
+    }
+    $groups = ces_metrics_rollup($expanded, 'lecturer_id');
+    foreach ($groups as $lid => &$g) {
+        $g['name'] = $names[$lid];
+    }
+    unset($g);
+    return $groups;
+}
+
+/** Per-question figures across a set of courses in the period (rating questions only), with the 1–5 spread. */
+function ces_metrics_questions($conn, array $course_ids, $f)
+{
+    if (empty($course_ids)) {
+        return [];
+    }
     [$p_sql, $p_types, $p_params] = ces_metrics_period_sql($f);
+    [$in, $in_types] = ces_metrics_in($course_ids);
     $sql = "SELECT eq.question_id, eq.question_text, eq.category, r.response_value AS v, COUNT(*) AS n
             FROM responses r
             JOIN evaluations e ON e.evaluation_id = r.evaluation_id
             JOIN evaluation_questions eq ON eq.question_id = r.question_id
-            WHERE e.course_id = ? AND e.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating' $p_sql
+            WHERE e.course_id IN ($in) AND e.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating' $p_sql
             GROUP BY eq.question_id, eq.question_text, eq.category, eq.display_order, r.response_value
             ORDER BY eq.display_order, eq.question_id";
     $stmt = mysqli_prepare($conn, $sql);
-    $params = array_merge([$course_id], $p_params);
-    mysqli_stmt_bind_param($stmt, 'i' . $p_types, ...$params);
+    $params = array_merge($course_ids, $p_params);
+    mysqli_stmt_bind_param($stmt, $in_types . $p_types, ...$params);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
     $qs = [];
@@ -228,12 +314,72 @@ function ces_metrics_questions($conn, $course_id, $f)
     }
     mysqli_stmt_close($stmt);
     foreach ($qs as &$q) {
-        $q['avg'] = $q['ratings'] > 0 ? $q['rating_sum'] / $q['ratings'] : null;
+        // Each evaluation rates a question at most once, so ratings = responses here.
+        $q['responses'] = $q['ratings'];
+        $q['visible'] = $q['ratings'] >= MIN_RESPONSE_COUNT;
+        $q['avg'] = $q['visible'] ? $q['rating_sum'] / $q['ratings'] : null;
         $q['score'] = $q['avg'] !== null ? $q['avg'] / RATING_MAX * 100 : null;
         $q['low'] = $q['score'] !== null && $q['score'] < LOW_SCORE_PCT;
     }
     unset($q);
     return $qs;
+}
+
+/**
+ * Semester-by-semester figures for a set of courses (ignores the period filter),
+ * newest first, each with the change in score since the semester before it.
+ */
+function ces_metrics_periods($conn, array $course_ids, $f)
+{
+    if (empty($course_ids)) {
+        return [];
+    }
+    [$in, $in_types] = ces_metrics_in($course_ids);
+    $q_sql = $f['qid'] > 0 ? ' AND r.question_id = ?' : '';
+    $sql = "SELECT s.semester_id, s.semester_name, ay.academic_year_id, ay.year_label, ay.start_year, s.semester_value,
+                   COUNT(DISTINCT e.course_id) AS courses,
+                   COUNT(DISTINCT e.evaluation_id) AS responses,
+                   (SELECT COUNT(r.id) FROM responses r
+                      JOIN evaluations e2 ON e2.evaluation_id = r.evaluation_id
+                      JOIN evaluation_questions eq ON eq.question_id = r.question_id
+                     WHERE e2.semester_id = s.semester_id AND e2.academic_year_id = ay.academic_year_id
+                       AND e2.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating'
+                       AND e2.course_id IN ($in) $q_sql) AS ratings,
+                   (SELECT COALESCE(SUM(r.response_value), 0) FROM responses r
+                      JOIN evaluations e2 ON e2.evaluation_id = r.evaluation_id
+                      JOIN evaluation_questions eq ON eq.question_id = r.question_id
+                     WHERE e2.semester_id = s.semester_id AND e2.academic_year_id = ay.academic_year_id
+                       AND e2.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating'
+                       AND e2.course_id IN ($in) $q_sql) AS rating_sum
+            FROM evaluations e
+            JOIN semesters s ON s.semester_id = e.semester_id
+            JOIN academic_year ay ON ay.academic_year_id = e.academic_year_id
+            WHERE e.scope = 'course' AND e.course_id IN ($in)
+            GROUP BY s.semester_id, s.semester_name, ay.academic_year_id, ay.year_label, ay.start_year, s.semester_value
+            ORDER BY ay.start_year, s.semester_value";
+    $q_params = $f['qid'] > 0 ? [$f['qid']] : [];
+    $q_types = $f['qid'] > 0 ? 'i' : '';
+    $params = array_merge($course_ids, $q_params, $course_ids, $q_params, $course_ids);
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, $in_types . $q_types . $in_types . $q_types . $in_types, ...$params);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $rows = [];
+    $prev = null;
+    while ($r = mysqli_fetch_assoc($res)) {
+        $n = ces_metrics_finish([
+            'id' => (int)$r['semester_id'], 'year_id' => (int)$r['academic_year_id'],
+            'name' => $r['semester_name'] . ' semester, ' . $r['year_label'],
+            'courses' => (int)$r['courses'], 'low_courses' => 0, 'eligible' => 0,
+            'responses' => (int)$r['responses'], 'ratings' => (int)$r['ratings'], 'rating_sum' => (int)$r['rating_sum'],
+        ]);
+        $n['order'] = count($rows);
+        $n['change'] = ($n['score'] !== null && $prev !== null && $prev['score'] !== null) ? $n['score'] - $prev['score'] : null;
+        $rows[] = $n;
+        $prev = $n;
+    }
+    mysqli_stmt_close($stmt);
+    return array_reverse($rows);
 }
 
 /**
@@ -265,7 +411,12 @@ function ces_metrics_check($conn, array $courses, array $total, $f)
         "SELECT COUNT(r.id), COALESCE(SUM(r.response_value), 0) FROM responses r
          JOIN evaluations e ON e.evaluation_id = r.evaluation_id
          JOIN evaluation_questions eq ON eq.question_id = r.question_id
-         WHERE e.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating' AND e.course_id IN ($in) $p_sql");
+         WHERE e.scope = 'course' AND eq.scope = 'course' AND eq.answer_type = 'rating' AND e.course_id IN ($in) $p_sql"
+        . ($f['qid'] > 0 ? ' AND r.question_id = ?' : ''));
+    if ($f['qid'] > 0) {
+        $params[] = $f['qid'];
+        $p_types .= 'i';
+    }
     mysqli_stmt_bind_param($stmt, str_repeat('i', count($ids)) . $p_types, ...$params);
     mysqli_stmt_execute($stmt);
     [$n, $s] = mysqli_fetch_row(mysqli_stmt_get_result($stmt));

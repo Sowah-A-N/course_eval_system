@@ -4,6 +4,7 @@ require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
 require_once '../../includes/open_answers.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_ADVISOR){
@@ -120,6 +121,7 @@ require_once '../../includes/header.php';
 .anon-note{font-size:12px;color:#999;margin-top:8px;font-style:italic}
 </style>
 <div class="results-container">
+<?php ces_explorer_notice(); ?>
 <div class="page-header">
 <h1>My Course Evaluation Results</h1>
 <p>See how your students rated your courses</p>

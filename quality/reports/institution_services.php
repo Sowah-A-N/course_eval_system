@@ -25,6 +25,8 @@ require_once '../../config/constants.php';
 require_once '../../includes/session.php';
 require_once '../../includes/csrf.php';
 require_once '../../includes/open_answers.php';
+require_once '../../includes/export.php';
+require_once '../../includes/audit.php';
 
 start_secure_session();
 check_login();
@@ -236,6 +238,75 @@ $services_open = ces_open_answers($conn, "e.scope = 'administrative'" . $period_
 
 $has_enough = $total_respondents >= MIN_RESPONSE_COUNT;
 
+// -- Downloads (3.4b): the same figures as the page, one sheet per section --
+$export = $_GET['export'] ?? '';
+if (($export === 'csv' || $export === 'xlsx') && $has_enough) {
+    $period_label = 'All years';
+    foreach ($academic_years as $y) {
+        if ((int)$y['academic_year_id'] === $filter_academic_year) $period_label = $y['year_label'];
+    }
+    foreach ($semesters as $s) {
+        if ((int)$s['semester_id'] === $filter_semester) $period_label = $s['semester_name'] . ' semester, ' . $period_label;
+    }
+    $num = function ($v, $t) { return ['v' => $v, 't' => $t]; };
+
+    $q_sheet = [['Service', 'Question', 'Average (1–5)', 'Score (%)', 'Responses']];
+    $c_sheet = [['Service', 'Average (1–5)', 'Score (%)', 'Responses']];
+    foreach ($categories as $cat => $data) {
+        $c_sheet[] = [$cat, $num($data['avg'], 'dec'), $num($data['avg'] / RATING_MAX * 100, 'pct'), $num($data['responses'], 'int')];
+        foreach ($data['questions'] as $qq) {
+            $q_sheet[] = [$cat, $qq['question_text'], $num((float)$qq['avg_rating'], 'dec'),
+                $num((float)$qq['avg_rating'] / RATING_MAX * 100, 'pct'), $num((int)$qq['response_count'], 'int')];
+        }
+    }
+    $a_sheet = [['Class', 'Assigned advisor', 'Average (1–5)', 'Responses', 'Note']];
+    foreach ($advisor_rows as $ar) {
+        $ok = (int)$ar['response_count'] >= MIN_RESPONSE_COUNT;
+        $a_sheet[] = [$ar['class_name'], $ar['advisor_name'], $num($ok ? (float)$ar['avg_rating'] : null, 'dec'),
+            $num($ok ? (int)$ar['response_count'] : null, 'int'), $ok ? '' : 'Hidden — fewer than ' . MIN_RESPONSE_COUNT . ' responses'];
+    }
+    $m_sheet = [['Class', 'Assigned advisor', 'Met advisor (%)', 'Said yes', 'Answered', 'Average meetings (of those who met)', 'Advisor named by students', 'Note']];
+    foreach ($meeting_classes as $mc) {
+        $ok = (int)$mc['evals'] >= COMMENT_RELEASE_MIN;
+        $names = [];
+        foreach ($mc['names'] as $nm) $names[] = $nm['label'] . ' (' . $nm['n'] . ')';
+        $m_sheet[] = [$mc['class_name'], $mc['assigned_advisor'],
+            $num($ok && $mc['met_answered'] ? $mc['met_yes'] / $mc['met_answered'] * 100 : null, 'pct'),
+            $num($ok ? $mc['met_yes'] : null, 'int'), $num($ok ? $mc['met_answered'] : null, 'int'),
+            $num($ok && $mc['meet_n'] ? round($mc['meet_sum'] / $mc['meet_n'], 1) : null, 'dec'),
+            $ok ? implode(', ', $names) : '', $ok ? '' : 'Hidden — fewer than ' . COMMENT_RELEASE_MIN . ' responses'];
+    }
+    $sheets = ['Services' => $c_sheet, 'Service questions' => $q_sheet, 'Advisor ratings' => $a_sheet, 'Advisor meetings' => $m_sheet];
+    if ($services_open['released']) {
+        $o_sheet = [['Question', 'Answer']];
+        foreach ($services_open['questions'] as $oq) {
+            if ($oq['type'] === 'text') {
+                foreach ($oq['texts'] as $t) $o_sheet[] = [$oq['text'], ['v' => $t, 't' => 's']];
+            } elseif ($oq['type'] === 'yes_no') {
+                $o_sheet[] = [$oq['text'], $oq['yes'] . ' of ' . $oq['answered'] . ' said yes'];
+            } else {
+                $o_sheet[] = [$oq['text'], 'Average ' . round($oq['sum'] / max(1, $oq['answered']), 1) . ' from ' . $oq['answered'] . ' answers'];
+            }
+        }
+        if (count($o_sheet) > 1) $sheets['Comments'] = $o_sheet;
+    }
+    $sheets['About this report'] = [
+        ['Item', 'Value'],
+        ['Report', 'Institutional Services Report'],
+        ['Period', $period_label],
+        ['Students who responded', $num($total_respondents, 'int')],
+        ['Downloaded', date('j M Y, H:i')],
+        ['Downloaded by', ($_SESSION['full_name'] ?? '') . ' (' . (ROLE_NAMES[$_SESSION['role_id']] ?? '') . ')'],
+        ['Anonymity', 'Figures for a class appear only once at least ' . MIN_RESPONSE_COUNT . ' students in it have responded. Comments appear in random order.'],
+    ];
+    log_audit($conn, (int)$_SESSION['user_id'], 'REPORT_EXPORT', 'reports', 0, null, ['report' => 'institution_services', 'format' => $export]);
+    // CSV holds one table, so it gets the per-question breakdown.
+    if ($export === 'csv') {
+        $sheets = ['Service questions' => $q_sheet];
+    }
+    ces_export_send($export, ['services', $period_label], $sheets);
+}
+
 require_once '../../includes/header.php';
 ?>
 
@@ -446,6 +517,14 @@ require_once '../../includes/header.php';
         </div>
         <button type="submit" class="btn btn-primary">Apply Filters</button>
         <a href="institution_services.php" class="btn btn-secondary">Reset</a>
+        <?php if ($has_enough):
+            $dl = ['academic_year_id' => $filter_academic_year, 'semester_id' => $filter_semester]; ?>
+            <span style="margin-left:12px;font-size:13px;color:#666">Download:</span>
+            <?php if (ces_export_xlsx_available()): ?>
+                <a href="?<?php echo htmlspecialchars(http_build_query($dl + ['export' => 'xlsx'])); ?>" class="btn btn-secondary">Excel (.xlsx)</a>
+            <?php endif; ?>
+            <a href="?<?php echo htmlspecialchars(http_build_query($dl + ['export' => 'csv'])); ?>" class="btn btn-secondary">CSV</a>
+        <?php endif; ?>
     </form>
 </div>
 

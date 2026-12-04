@@ -2,6 +2,7 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_ADMIN){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -25,6 +26,7 @@ require_once '../../includes/header.php';
 .stat-mini-value{font-size:24px;font-weight:bold;color:#667eea}
 .stat-mini-label{font-size:12px;color:#666;margin-top:5px}
 </style>
+<?php ces_explorer_notice(['by' => 'org']); ?>
 <div class="page-header">
 <h1>🏢 Department Report</h1>
 <p>Overview of evaluation statistics by department</p>

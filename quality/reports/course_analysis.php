@@ -17,6 +17,7 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 
 start_secure_session();
 check_login();
@@ -135,6 +136,7 @@ require_once '../../includes/header.php';
     .rating-low {color: #dc3545; font-weight: bold;}
 </style>
 
+<?php ces_explorer_notice(['by' => 'course']); ?>
 <div class="page-header">
     <h1>Course Analysis Report</h1>
     <p>Analyze individual course performance</p>

@@ -2,6 +2,7 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_ADMIN){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -38,6 +39,7 @@ require_once '../../includes/header.php';
 .progress-mini{background:#e9ecef;height:8px;width:100px;border-radius:4px;overflow:hidden}
 .progress-mini-fill{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);height:100%}
 </style>
+<?php ces_explorer_notice(); ?>
 <div class="page-header">
 <h1>📊 Response Summary</h1>
 <p>Overall participation and response statistics</p>

@@ -7,6 +7,7 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 
 start_secure_session();
 check_login();
@@ -160,6 +161,7 @@ require_once '../../includes/header.php';
 .progress-fill{height:100%;background:linear-gradient(90deg,#667eea 0%,#764ba2 100%)}
 </style>
 
+<?php ces_explorer_notice(); ?>
 <div class="page-header">
 <h1>Department Performance Report</h1>
 <p>Evaluation statistics for your department</p>

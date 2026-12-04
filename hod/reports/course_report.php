@@ -3,6 +3,7 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/open_answers.php';
 require_once '../../includes/session.php';
+require_once '../../includes/explorer_notice.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_HOD){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -53,6 +54,7 @@ require_once '../../includes/header.php';
 .rating-medium{color:#ffc107;font-weight:bold}
 .rating-low{color:#dc3545;font-weight:bold}
 </style>
+<?php ces_explorer_notice(); ?>
 <div class="page-header"><h1>Course Performance Report</h1><p>Individual course evaluation ratings</p></div>
 <div class="course-table">
 <table>
