@@ -26,6 +26,15 @@ $answer_count=(int)mysqli_fetch_row(mysqli_stmt_get_result($stmt_used))[0];
 mysqli_stmt_close($stmt_used);
 $type_locked=$answer_count>0;
 $cur_type=$question['answer_type']??'rating';
+// 3.3: standard Yes/No questions this one can be a follow-up to
+$yes_no_parents=[];
+$stmt_yn=mysqli_prepare($conn,"SELECT question_id,question_text,scope FROM evaluation_questions WHERE answer_type='yes_no' AND department_id IS NULL AND course_id IS NULL AND question_id<>? ORDER BY scope,display_order");
+mysqli_stmt_bind_param($stmt_yn,"i",$question_id);
+mysqli_stmt_execute($stmt_yn);
+$res_yn=mysqli_stmt_get_result($stmt_yn);
+while($row=mysqli_fetch_assoc($res_yn))$yes_no_parents[(int)$row['question_id']]=$row;
+mysqli_stmt_close($stmt_yn);
+$cur_show_if=(int)($question['show_if_question_id']??0);
 if($_SERVER['REQUEST_METHOD']=='POST'){
 if(!validate_csrf_token())$errors[]='Invalid token.';
 $question_text=trim($_POST['question_text']??'');
@@ -35,10 +44,12 @@ $scope=(($_POST['scope']??'course')==='administrative')?'administrative':'course
 $answer_type=$type_locked?$cur_type:(array_key_exists($_POST['answer_type']??'',ANSWER_TYPES)?$_POST['answer_type']:$cur_type);
 if(empty($question_text))$errors[]='Question text required.';
 if($question_order<=0)$errors[]='Question order must be positive.';
+$show_if=intval($_POST['show_if_question_id']??0)?:null;
+if($show_if!==null&&(!isset($yes_no_parents[$show_if])||$yes_no_parents[$show_if]['scope']!==$scope))$errors[]='"Show only if" must be a Yes/No question answered at the same time (per course or once per semester).';
 if(empty($errors)){
-$query="UPDATE evaluation_questions SET question_text=?,display_order=?,is_active=?,scope=?,answer_type=? WHERE question_id=?";
+$query="UPDATE evaluation_questions SET question_text=?,display_order=?,is_active=?,scope=?,answer_type=?,show_if_question_id=? WHERE question_id=?";
 $stmt=mysqli_prepare($conn,$query);
-mysqli_stmt_bind_param($stmt,"siissi",$question_text,$question_order,$is_active,$scope,$answer_type,$question_id);
+mysqli_stmt_bind_param($stmt,"siissii",$question_text,$question_order,$is_active,$scope,$answer_type,$show_if,$question_id);
 if(mysqli_stmt_execute($stmt)){
 log_audit($conn,$_SESSION['user_id'],'QUESTION_UPDATE','evaluation_questions',$question_id,['question_text'=>$question['question_text'],'display_order'=>$question['display_order']],['question_text'=>$question_text,'display_order'=>$question_order]);
 $_SESSION['flash_message']='Question updated!';
@@ -101,6 +112,16 @@ require_once '../../includes/header.php';
 <small style="color:#666"><?php echo $type_locked
     ? 'Locked: this question already has '.$answer_count.' answer(s). To ask it a different way, create a new question and deactivate this one.'
     : 'Only ratings count towards report averages. Written answers are always optional for students.';?></small>
+</div>
+<div class="form-group">
+<label class="form-label">Show only if</label>
+<select name="show_if_question_id" class="form-input">
+<option value="0">Always show</option>
+<?php foreach($yes_no_parents as $pid=>$p): ?>
+<option value="<?php echo $pid;?>" <?php echo($cur_show_if===$pid)?'selected':'';?>>“<?php echo htmlspecialchars($p['question_text']);?>” is answered Yes</option>
+<?php endforeach;?>
+</select>
+<small style="color:#666">Optional follow-up, e.g. “How many times…?” after “Did you meet…?”. A follow-up is never required.</small>
 </div>
 <div class="form-group">
 <label for="is_active">

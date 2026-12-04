@@ -2,6 +2,7 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
+require_once '../../includes/open_answers.php';
 require_once '../../includes/session.php';
 start_secure_session();
 check_login();
@@ -62,6 +63,10 @@ if($sel_year && $sel_sem){
             ? round($r['avg_rating'],2) : null;
         $r['completion'] = $r['total_tokens']>0
             ? round($r['used_tokens']/$r['total_tokens']*100,1) : 0;
+        // 3.3: comments and other non-rating answers for this course + period
+        $r['open'] = ces_open_answers($conn,
+            "e.course_id=? AND e.scope='course' AND e.academic_year_id=? AND e.semester_id=?",
+            "iii", [(int)$r['id'], $sel_year, $sel_sem]);
         $courses[]=$r;
     }
     mysqli_stmt_close($stmt_c);
@@ -199,6 +204,11 @@ Completion: <?php echo $c['completion'];?>%
 (<?php echo (int)$c['used_tokens'];?> / <?php echo (int)$c['total_tokens'];?> tokens used)
 </div>
 <div class="progress-bar"><div class="progress-fill" style="width:<?php echo $c['completion'];?>%"></div></div>
+<?php if($c['open']['evaluations']>0): ?>
+<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:#667eea;font-weight:600">Student comments</summary>
+<?php ces_render_open_answers($c['open'],'Student comments and other answers');?>
+</details>
+<?php endif;?>
 </div>
 <?php endforeach;?>
 

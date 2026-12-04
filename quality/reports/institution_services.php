@@ -24,6 +24,7 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
 require_once '../../includes/csrf.php';
+require_once '../../includes/open_answers.php';
 
 start_secure_session();
 check_login();
@@ -170,6 +171,68 @@ $advisor_rows = ces_run_report(
     $period_types,
     $period_params
 );
+
+// -- Class advisor meetings (3.3) ------------------------------------------
+// Per class: % who met their advisor, average meetings among those who did,
+// and the advisor names students typed (grouped, case-insensitive). A class is
+// shown only once it has COMMENT_RELEASE_MIN administrative evaluations.
+$meeting_classes = [];
+foreach (ces_run_report($conn,
+    "SELECT cl.t_id AS class_id, cl.class_name, COUNT(*) AS evals,
+            TRIM(CONCAT(COALESCE(adv.f_name, ''), ' ', COALESCE(adv.l_name, ''))) AS assigned_advisor
+     FROM evaluations e
+     JOIN classes cl ON e.class_id = cl.t_id
+     LEFT JOIN user_details adv ON cl.advisor_user_id = adv.user_id
+     WHERE e.scope = 'administrative'" . $period_sql . "
+     GROUP BY cl.t_id, cl.class_name, assigned_advisor
+     ORDER BY cl.class_name",
+    $period_types, $period_params) as $row) {
+    $row['met_yes'] = 0;
+    $row['met_answered'] = 0;
+    $row['meet_sum'] = 0;
+    $row['meet_n'] = 0;
+    $row['names'] = [];
+    $meeting_classes[(int)$row['class_id']] = $row;
+}
+foreach (ces_run_report($conn,
+    "SELECT e.class_id, eq.question_key, ra.answer_number, ra.answer_text
+     FROM response_answers ra
+     JOIN evaluations e ON ra.evaluation_id = e.evaluation_id
+     JOIN evaluation_questions eq ON ra.question_id = eq.question_id
+     WHERE e.scope = 'administrative'
+       AND eq.question_key IN ('advisor_name', 'advisor_met', 'advisor_meetings')" . $period_sql,
+    $period_types, $period_params) as $a) {
+    $cid = (int)$a['class_id'];
+    if (!isset($meeting_classes[$cid])) {
+        continue;
+    }
+    $mc = &$meeting_classes[$cid];
+    if ($a['question_key'] === 'advisor_met') {
+        $mc['met_answered']++;
+        $mc['met_yes'] += (int)$a['answer_number'];
+    } elseif ($a['question_key'] === 'advisor_meetings') {
+        $mc['meet_n']++;
+        $mc['meet_sum'] += (int)$a['answer_number'];
+    } else {
+        $name = preg_replace('/\s+/u', ' ', trim((string)$a['answer_text']));
+        if ($name !== '') {
+            $k = mb_strtolower($name);
+            if (!isset($mc['names'][$k])) {
+                $mc['names'][$k] = ['label' => mb_convert_case($k, MB_CASE_TITLE), 'n' => 0];
+            }
+            $mc['names'][$k]['n']++;
+        }
+    }
+    unset($mc);
+}
+foreach ($meeting_classes as &$mc) {
+    uasort($mc['names'], function ($x, $y) { return $y['n'] - $x['n']; });
+}
+unset($mc);
+
+// Services comments and any other non-rating services questions.
+$services_open = ces_open_answers($conn, "e.scope = 'administrative'" . $period_sql, $period_types, $period_params,
+    ['advisor_name', 'advisor_met', 'advisor_meetings']);
 
 $has_enough = $total_respondents >= MIN_RESPONSE_COUNT;
 
@@ -327,6 +390,7 @@ require_once '../../includes/header.php';
     .num { font-variant-numeric: tabular-nums; }
 
     .protected { color: #b26a00; font-style: italic; }
+    .muted-sm { color: #888; font-size: 12px; }
 
     .notice {
         background: #fff8e6;
@@ -506,6 +570,54 @@ require_once '../../includes/header.php';
             </tbody>
         </table>
     <?php endif; ?>
+
+    <!-- Class advisor meetings (3.3) -->
+    <div class="section-title">Class Advisor Meetings</div>
+    <?php if (empty($meeting_classes)): ?>
+        <div class="empty-state">No advisor meeting answers recorded for this period.</div>
+    <?php else: ?>
+        <table class="advisor-table">
+            <thead>
+                <tr>
+                    <th scope="col">Class</th>
+                    <th scope="col">Met advisor</th>
+                    <th scope="col">Avg. meetings</th>
+                    <th scope="col">Advisor named by students</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($meeting_classes as $mc): ?>
+                    <tr>
+                        <td>
+                            <strong><?php echo htmlspecialchars($mc['class_name']); ?></strong>
+                            <?php if ($mc['assigned_advisor'] !== ''): ?>
+                                <div class="muted-sm">Assigned: <?php echo htmlspecialchars($mc['assigned_advisor']); ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <?php if ((int)$mc['evals'] >= COMMENT_RELEASE_MIN): ?>
+                            <td class="num">
+                                <?php if ($mc['met_answered'] > 0): ?>
+                                    <?php echo round($mc['met_yes'] / $mc['met_answered'] * 100); ?>%
+                                    <span class="muted-sm">(<?php echo $mc['met_yes']; ?> of <?php echo $mc['met_answered']; ?>)</span>
+                                <?php else: ?>&mdash;<?php endif; ?>
+                            </td>
+                            <td class="num"><?php echo $mc['meet_n'] > 0 ? round($mc['meet_sum'] / $mc['meet_n'], 1) : '&mdash;'; ?></td>
+                            <td>
+                                <?php if (empty($mc['names'])): ?>&mdash;<?php else: ?>
+                                    <?php $parts = []; foreach ($mc['names'] as $nm) { $parts[] = htmlspecialchars($nm['label']) . ' <span class="muted-sm">(' . $nm['n'] . ')</span>'; } echo implode(', ', $parts); ?>
+                                <?php endif; ?>
+                            </td>
+                        <?php else: ?>
+                            <td colspan="3" class="protected">Hidden &mdash; fewer than <?php echo COMMENT_RELEASE_MIN; ?> responses</td>
+                        <?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        <p class="muted-sm" style="margin-top:8px">"Avg. meetings" counts only students who said they met their advisor. Names are as typed by students, grouped ignoring capitals.</p>
+    <?php endif; ?>
+
+    <?php ces_render_open_answers($services_open, 'Services comments and other answers'); ?>
 
 <?php endif; ?>
 

@@ -2,6 +2,7 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
+require_once '../../includes/open_answers.php';
 require_once '../../includes/session.php';
 start_secure_session();
 check_login();
@@ -61,6 +62,8 @@ $ratings=[];
 while($row=mysqli_fetch_assoc($result_ratings))$ratings[]=$row;
 mysqli_stmt_close($stmt_ratings);
 $report_data['ratings']=$ratings;
+// 3.3: comments and other non-rating answers
+$report_data['open']=ces_open_answers($conn,"e.course_id=? AND e.scope='course'$yr_extra",$rt,$rp);
 }
 }
 require_once '../../includes/header.php';
@@ -172,6 +175,7 @@ This course has only <?php echo $report_data['response_count'];?> response(s). M
 </div>
 <?php endforeach;?>
 </div>
+<?php ces_render_open_answers($report_data['open'],'Student comments and other answers');?>
 <?php endif;?>
 <?php elseif($filter_course>0): ?>
 <div style="text-align:center;padding:60px 20px;background:white;border-radius:8px">

@@ -211,7 +211,7 @@ if ($already_done) {
 // Administrative questions stay global.
 if ($scope === 'course') {
     $stmt_q = mysqli_prepare($conn,
-        "SELECT question_id, question_text, category, display_order, answer_type
+        "SELECT question_id, question_text, category, display_order, answer_type, show_if_question_id
          FROM evaluation_questions
          WHERE is_active = 1 AND scope = 'course'
            AND (
@@ -223,7 +223,7 @@ if ($scope === 'course') {
     mysqli_stmt_bind_param($stmt_q, "ii", $course_dept_id, $course_pk);
 } else {
     $stmt_q = mysqli_prepare($conn,
-        "SELECT question_id, question_text, category, display_order, answer_type
+        "SELECT question_id, question_text, category, display_order, answer_type, show_if_question_id
          FROM evaluation_questions
          WHERE is_active = 1 AND scope = 'administrative'
            AND department_id IS NULL AND course_id IS NULL
@@ -240,12 +240,21 @@ while ($row = mysqli_fetch_assoc($result_questions)) {
     $row['answer_type'] = $row['answer_type'] ?: 'rating';
     $row['required'] = ($scope === 'course' && $row['answer_type'] !== 'text');
     $questions[] = $row;
-    $category = $row['category'];
-    if (!isset($questions_by_category[$category])) {
-        $questions_by_category[$category] = [];
-    }
-    $questions_by_category[$category][] = $row;
 }
+
+// 3.3 — a follow-up question ("How many times…?") is shown only when its Yes/No
+// parent is answered Yes. Ignore the link if the parent isn't on this form, and
+// never make a follow-up required.
+$loaded_ids = array_flip(array_map('intval', array_column($questions, 'question_id')));
+foreach ($questions as &$q) {
+    $parent = (int)($q['show_if_question_id'] ?? 0);
+    $q['show_if'] = isset($loaded_ids[$parent]) ? $parent : 0;
+    if ($q['show_if']) {
+        $q['required'] = false;
+    }
+    $questions_by_category[$q['category']][] = $q;
+}
+unset($q);
 
 if (empty($questions)) {
     $_SESSION['flash_message'] = 'No evaluation questions found. Please contact administration.';
@@ -271,6 +280,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $question_id = (int)$question['question_id'];
         $raw = $_POST['question_' . $question_id] ?? '';
         $raw = is_string($raw) ? trim($raw) : '';
+
+        // Follow-up question whose Yes/No parent wasn't answered "Yes" — ignore it.
+        if ($question['show_if'] && ($_POST['question_' . $question['show_if']] ?? '') !== '1') {
+            continue;
+        }
 
         if ($raw === '') {
             if ($question['required']) {
@@ -817,7 +831,7 @@ require_once '../../includes/header.php';
                     $qreq  = $question['required'];
                     $prev  = isset($_POST['question_' . $qid]) && is_string($_POST['question_' . $qid]) ? $_POST['question_' . $qid] : '';
                 ?>
-                    <div class="question-item" data-required="<?php echo $qreq ? '1' : '0'; ?>">
+                    <div class="question-item" data-required="<?php echo $qreq ? '1' : '0'; ?>"<?php if ($question['show_if']): ?> data-show-if="<?php echo (int)$question['show_if']; ?>"<?php endif; ?>>
                         <div class="question-number">
                             Question <?php echo $question_counter; ?>
                             <?php if (!$qreq): ?><span class="optional-tag">optional</span><?php endif; ?>
@@ -884,7 +898,7 @@ require_once '../../includes/header.php';
 
 <script>
     // Progress tracking
-    const totalQuestions = <?php echo count($questions); ?>;
+    const totalCount = document.getElementById('total-count');
     const form = document.getElementById('evaluation-form');
     const progressBar = document.getElementById('progress-bar');
     const progressPercent = document.getElementById('progress-percent');
@@ -904,25 +918,50 @@ require_once '../../includes/header.php';
         return field ? field.value.trim() !== '' : false;
     }
 
-    function answerCounts() {
-        let answered = 0, requiredMissing = 0;
+    // 3.3 — follow-up questions show only when their Yes/No parent is "Yes".
+    // A hidden follow-up is cleared so a stale value is never sent.
+    function applyFollowUps() {
         questionItems.forEach(function (item) {
+            const parent = item.dataset.showIf;
+            if (!parent) return;
+            const yes = form.querySelector('input[name="question_' + parent + '"][value="1"]');
+            const show = !!(yes && yes.checked);
+            item.style.display = show ? '' : 'none';
+            if (!show) {
+                item.querySelectorAll('input:not([type="hidden"]), textarea').forEach(function (f) {
+                    if (f.type === 'radio') { f.checked = false; } else { f.value = ''; }
+                });
+            }
+        });
+    }
+
+    function isVisible(item) {
+        return item.style.display !== 'none';
+    }
+
+    function answerCounts() {
+        let answered = 0, requiredMissing = 0, total = 0;
+        questionItems.forEach(function (item) {
+            if (!isVisible(item)) return;
+            total++;
             if (isAnswered(item)) {
                 answered++;
             } else if (item.dataset.required === '1') {
                 requiredMissing++;
             }
         });
-        return { answered: answered, requiredMissing: requiredMissing };
+        return { answered: answered, requiredMissing: requiredMissing, total: total };
     }
 
     function updateProgress() {
+        applyFollowUps();
         const c = answerCounts();
-        const percentage = Math.round((c.answered / totalQuestions) * 100);
+        const percentage = c.total > 0 ? Math.round((c.answered / c.total) * 100) : 0;
 
         progressBar.style.width = percentage + '%';
         progressPercent.textContent = percentage + '%';
         answeredCount.textContent = c.answered;
+        totalCount.textContent = c.total;
 
         // Submit is allowed once every required question is answered (and at
         // least one answer has been given).

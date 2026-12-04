@@ -123,6 +123,7 @@ define('ANSWER_TYPES', [
 ]);
 define('ANSWER_NUMBER_MAX', 50);    // upper bound for number answers (e.g. times met)
 define('ANSWER_TEXT_MAX', 1000);    // max characters for written answers
+define('COMMENT_RELEASE_MIN', 5);   // written answers are shown only once a group has this many evaluations (3.3)
 
 /**
  * Rating Labels

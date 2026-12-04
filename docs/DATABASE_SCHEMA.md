@@ -286,6 +286,8 @@ here, only those students may evaluate it (overriding `courses.course_audience`)
 | `category` | varchar(50) | yes | MUL | General |  |
 | `scope` | enum('course','administrative') | no |  | course |  |
 | `answer_type` | enum('rating','number','yes_no','text') | no |  | rating | how it is answered; only ratings feed averages |
+| `show_if_question_id` | int | yes |  |  | follow-up: shown only when this Yes/No question is answered Yes |
+| `question_key` | varchar(40) | yes | UNI |  | stable tag reports use (`advisor_name`, `advisor_met`, `advisor_meetings`, `course_comments`, `services_comments`) |
 | `department_id` | int | yes | MUL |  | set = department question; with course_id NULL |
 | `course_id` | int | yes | MUL |  | set = question for one specific course |
 | `created_by` | int | yes |  |  | author (HOD/lecturer); NULL for the standard set |

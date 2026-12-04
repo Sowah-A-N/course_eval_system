@@ -13,6 +13,10 @@ $query_max="SELECT MAX(display_order) AS max_order FROM evaluation_questions";
 $result_max=mysqli_query($conn,$query_max);
 $max_order=mysqli_fetch_assoc($result_max)['max_order']??0;
 $next_order=$max_order+1;
+// 3.3: standard Yes/No questions a follow-up can depend on
+$yes_no_parents=[];
+$res_yn=mysqli_query($conn,"SELECT question_id,question_text,scope FROM evaluation_questions WHERE answer_type='yes_no' AND department_id IS NULL AND course_id IS NULL ORDER BY scope,display_order");
+while($row=mysqli_fetch_assoc($res_yn))$yes_no_parents[(int)$row['question_id']]=$row;
 if($_SERVER['REQUEST_METHOD']=='POST'){
 if(!validate_csrf_token())$errors[]='Invalid security token.';
 $question_text=trim($_POST['question_text']??'');
@@ -20,12 +24,14 @@ $question_order=intval($_POST['question_order']??$next_order);
 $is_active=isset($_POST['is_active'])?1:0;
 $scope=(($_POST['scope']??'course')==='administrative')?'administrative':'course';
 $answer_type=array_key_exists($_POST['answer_type']??'',ANSWER_TYPES)?$_POST['answer_type']:'rating';
+$show_if=intval($_POST['show_if_question_id']??0)?:null;
 if(empty($question_text))$errors[]='Question text required.';
 if($question_order<=0)$errors[]='Question order must be positive.';
+if($show_if!==null&&(!isset($yes_no_parents[$show_if])||$yes_no_parents[$show_if]['scope']!==$scope))$errors[]='"Show only if" must be a Yes/No question answered at the same time (per course or once per semester).';
 if(empty($errors)){
-$query="INSERT INTO evaluation_questions (question_text,display_order,is_active,scope,answer_type) VALUES (?,?,?,?,?)";
+$query="INSERT INTO evaluation_questions (question_text,display_order,is_active,scope,answer_type,show_if_question_id) VALUES (?,?,?,?,?,?)";
 $stmt=mysqli_prepare($conn,$query);
-mysqli_stmt_bind_param($stmt,"siiss",$question_text,$question_order,$is_active,$scope,$answer_type);
+mysqli_stmt_bind_param($stmt,"siissi",$question_text,$question_order,$is_active,$scope,$answer_type,$show_if);
 if(mysqli_stmt_execute($stmt)){
 $new_question_id=mysqli_insert_id($conn);
 log_audit($conn,$_SESSION['user_id'],'QUESTION_CREATE','evaluation_questions',$new_question_id,null,['question_text'=>$question_text,'display_order'=>$question_order]);
@@ -104,6 +110,16 @@ require_once '../../includes/header.php';
 <?php endforeach;?>
 </select>
 <small style="color:#666">Only ratings count towards report averages. Written answers are always optional for students.</small>
+</div>
+<div class="form-group">
+<label class="form-label">Show only if</label>
+<select name="show_if_question_id" class="form-input">
+<option value="0">Always show</option>
+<?php foreach($yes_no_parents as $pid=>$p): ?>
+<option value="<?php echo $pid;?>" <?php echo(intval($_POST['show_if_question_id']??0)===$pid)?'selected':'';?>>“<?php echo htmlspecialchars($p['question_text']);?>” is answered Yes</option>
+<?php endforeach;?>
+</select>
+<small style="color:#666">Optional follow-up, e.g. “How many times…?” after “Did you meet…?”. A follow-up is never required.</small>
 </div>
 <div class="form-group">
 <label for="is_active">
