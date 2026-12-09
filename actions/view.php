@@ -195,6 +195,16 @@ $fmt = function ($d) {
 </div>
 <?php endif; ?>
 
+<?php if ($is_hod):
+    $reported = (int)mysqli_fetch_row(mysqli_query($conn, 'SELECT COUNT(*) FROM student_update_actions WHERE car_id = ' . $car_id))[0]; ?>
+<div class="car-card">
+    <h2>Tell students</h2>
+    <p class="lead"><?php echo $reported ? 'This action is covered by ' . $reported . ' update' . ($reported > 1 ? 's' : '') . ' to students.' : 'Students have not yet been told what was done about this feedback. Write an update; the class advisors will share it with their classes.'; ?></p>
+    <div class="car-actions"><a class="car-btn<?php echo $reported ? ' secondary' : ''; ?>" href="update_edit.php?car_id=<?php echo $car_id; ?>"><?php echo $reported ? 'Write another update' : 'Write an update to students'; ?></a>
+        <?php if ($reported): ?><a class="car-btn secondary" href="updates.php?year_id=<?php echo (int)$car['academic_year_id']; ?>&amp;semester_id=<?php echo (int)$car['semester_id']; ?>">See updates</a><?php endif; ?></div>
+</div>
+<?php endif; ?>
+
 <?php if ($is_hod && $car['status'] !== 'closed'): ?>
 <div class="car-card">
     <details>

@@ -321,8 +321,11 @@ function ces_car_styles()
  */
 function ces_car_dashboard_notice($conn, $base = '..')
 {
+    require_once __DIR__ . '/student_updates.php';
     $role = (int)($_SESSION['role_id'] ?? 0);
+    $uid = (int)($_SESSION['user_id'] ?? 0);
     $items = [];
+    $links = [];
     $f = ces_metrics_filters($conn);
     if ($role === ROLE_HOD) {
         $n = count(ces_car_flagged($conn, $f));
@@ -333,11 +336,21 @@ function ces_car_dashboard_notice($conn, $base = '..')
         if ($n) {
             $items[] = $n . ' corrective action' . ($n > 1 ? 's are' : ' is') . ' waiting for you to verify';
         }
+        $n = count(ces_su_unreported_cars($conn));
+        if ($n) {
+            $items[] = $n . ' corrective action' . ($n > 1 ? 's have' : ' has') . ' not yet been reported to students';
+            $links['updates'] = 'Tell students';
+        }
     } elseif ($role === ROLE_ADVISOR) {
         $mine = array_filter(ces_car_list($conn, "AND ca.status IN ('open','in_progress')"), 'ces_car_is_lecturer');
         if ($mine) {
             $n = count($mine);
             $items[] = $n . ' corrective action' . ($n > 1 ? 's' : '') . ' on your courses need' . ($n > 1 ? '' : 's') . ' your response';
+        }
+        $n = ces_su_pending_for_advisor($conn, $uid);
+        if ($n) {
+            $items[] = $n . ' update' . ($n > 1 ? 's' : '') . ' from your HOD to share with your class' . ($n > 1 ? 'es' : '');
+            $links['updates'] = 'Share updates';
         }
     } elseif ($role === ROLE_DEAN) {
         $n = count(ces_car_list($conn, "AND ca.status <> 'closed'"));
@@ -348,9 +361,12 @@ function ces_car_dashboard_notice($conn, $base = '..')
     if (!$items) {
         return;
     }
+    $html = '<a href="' . htmlspecialchars($base) . '/actions/index.php" style="font-weight:600">Corrective actions →</a>';
+    if (isset($links['updates'])) {
+        $html .= ' &nbsp; <a href="' . htmlspecialchars($base) . '/actions/updates.php" style="font-weight:600">' . $links['updates'] . ' →</a>';
+    }
     echo '<div style="background:#fff3cd;border:1px solid #ffeaa7;color:#856404;border-radius:8px;padding:14px 18px;margin-bottom:20px">'
-        . '<strong>Corrective actions:</strong> ' . htmlspecialchars(implode('; ', $items)) . '. '
-        . '<a href="' . htmlspecialchars($base) . '/actions/index.php" style="font-weight:600">Open corrective actions →</a></div>';
+        . '<strong>Needs your attention:</strong> ' . htmlspecialchars(implode('; ', $items)) . '. ' . $html . '</div>';
 }
 
 /** Academic years and semesters for the period pickers. */

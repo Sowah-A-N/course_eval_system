@@ -21,6 +21,7 @@
 require_once '../config/database.php';
 require_once '../config/constants.php';
 require_once '../includes/session.php';
+require_once '../includes/student_updates.php';
 require_once '../includes/csrf.php';
 
 // Start session and check login
@@ -531,6 +532,21 @@ require_once '../includes/header.php';
         <div class="action-btn-desc">View and edit your profile</div>
     </a>
 </div>
+
+<?php $student_updates = ces_su_for_student($conn, (int)$_SESSION['user_id'], 2); ?>
+<?php if ($student_updates): ?>
+<h2 class="section-title">What Changed After Your Feedback</h2>
+<div style="display:grid;gap:14px;margin-bottom:28px">
+    <?php foreach ($student_updates as $su): ?>
+        <div style="background:#fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08);padding:18px 20px;border-left:4px solid #28a745">
+            <div style="font-weight:700;font-size:16px"><?php echo htmlspecialchars($su['title']); ?></div>
+            <div style="color:#888;font-size:13px;margin:2px 0 8px"><?php echo htmlspecialchars($su['semester_name'] . ' semester, ' . $su['year_label']); ?> · shared by your class advisor</div>
+            <div style="white-space:pre-wrap;line-height:1.55;max-height:9em;overflow:hidden"><?php echo htmlspecialchars($su['body']); ?></div>
+        </div>
+    <?php endforeach; ?>
+    <a href="updates.php" style="color:#667eea;font-weight:600;text-decoration:none">See all updates →</a>
+</div>
+<?php endif; ?>
 
 <!-- Pending Evaluations -->
 <?php if ($pending_tokens > 0): ?>

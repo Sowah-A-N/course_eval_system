@@ -534,6 +534,8 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/admin/reports/index.php">All Reports</a>
                         <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
                         <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Faculty Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/atl_report.php">ATL Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/updates.php">Updates to Students</a>
                     </div>
                 </li>
                 <li class="dropdown">
@@ -570,8 +572,13 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/hod/reports/completion_report.php">Completion Report</a>
                     </div>
                 </li>
-                <li>
-                    <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
+                <li class="dropdown">
+                    <a href="#">Follow-up ▾</a>
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
+                        <a href="<?php echo $base_url; ?>/actions/updates.php">Updates to Students</a>
+                        <a href="<?php echo $base_url; ?>/actions/atl_report.php">ATL Report</a>
+                    </div>
                 </li>
 
             <?php elseif ($user_role == ROLE_STUDENT): ?>
@@ -586,6 +593,12 @@ foreach ($_modules as $_mod => $_len) {
                     <a href="<?php echo $base_url; ?>/student/evaluate/history.php"
                         class="<?php echo $current_page == 'history.php' ? 'active' : ''; ?>">
                         Submission History
+                    </a>
+                </li>
+                <li>
+                    <a href="<?php echo $base_url; ?>/student/updates.php"
+                        class="<?php echo $current_page == 'updates.php' ? 'active' : ''; ?>">
+                        What Changed
                     </a>
                 </li>
                 <li class="dropdown">
@@ -615,6 +628,8 @@ foreach ($_modules as $_mod => $_len) {
                     <div class="dropdown-menu">
                         <a href="<?php echo $base_url; ?>/actions/index.php">All Corrective Actions</a>
                         <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Faculty Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/atl_report.php">ATL Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/updates.php">Updates to Students</a>
                     </div>
                 </li>
 
@@ -636,8 +651,12 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/advisor/reports/advisor_performance.php">My Performance</a>
                     </div>
                 </li>
-                <li>
-                    <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
+                <li class="dropdown">
+                    <a href="#">Follow-up ▾</a>
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/actions/updates.php">Updates for My Classes</a>
+                        <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
+                    </div>
                 </li>
 
             <?php elseif ($user_role == ROLE_SECRETARY): ?>
@@ -689,6 +708,8 @@ foreach ($_modules as $_mod => $_len) {
                     <div class="dropdown-menu">
                         <a href="<?php echo $base_url; ?>/actions/index.php">All Corrective Actions</a>
                         <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Report</a>
+                        <a href="<?php echo $base_url; ?>/actions/atl_report.php">ATL Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/updates.php">Updates to Students</a>
                     </div>
                 </li>
 
@@ -708,6 +729,8 @@ foreach ($_modules as $_mod => $_len) {
                     <a href="#">Corrective Actions ▾</a>
                     <div class="dropdown-menu">
                         <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Faculty Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/atl_report.php">ATL Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/updates.php">Updates to Students</a>
                         <a href="<?php echo $base_url; ?>/actions/index.php">All Corrective Actions</a>
                     </div>
                 </li>
