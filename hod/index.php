@@ -20,6 +20,7 @@
 require_once '../config/database.php';
 require_once '../config/constants.php';
 require_once '../includes/session.php';
+require_once '../includes/corrective.php';
 require_once '../includes/csrf.php';
 
 // Start session and check login
@@ -383,6 +384,7 @@ require_once '../includes/header.php';
         <?php endif; ?>
     </p>
 </div>
+<?php ces_car_dashboard_notice($conn); ?>
 
 <!-- Statistics -->
 <div class="stats-grid">

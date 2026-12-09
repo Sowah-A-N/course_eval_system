@@ -3,6 +3,7 @@
 require_once '../config/database.php';
 require_once '../config/constants.php';
 require_once '../includes/session.php';
+require_once '../includes/corrective.php';
 start_secure_session();
 check_login();
 if ($_SESSION['role_id'] !== ROLE_DEAN) {
@@ -51,6 +52,7 @@ td{padding:11px 12px;border-bottom:1px solid #f0f0f0}
     <h1>Dean Dashboard</h1>
     <p><?php echo $faculty ? htmlspecialchars($faculty['faculty_name'] . ' (' . $faculty['faculty_code'] . ')') : 'No faculty assigned'; ?></p>
 </div>
+<?php ces_car_dashboard_notice($conn); ?>
 <?php if (!$faculty): ?>
     <div class="card"><p class="muted">You are not yet assigned to a faculty. Ask an administrator to set you as the Dean of a faculty.</p></div>
 <?php elseif (empty($departments)): ?>

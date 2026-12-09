@@ -137,7 +137,7 @@ $current_path = $_SERVER['PHP_SELF'] ?? '';
 
 // 'reports' (shared Results Explorer) must stay last: '/admin/reports/' etc. match their role folder first.
 $_modules = ['admin' => 7, 'secretary' => 11, 'hod' => 5, 'quality' => 9, 'advisor' => 9, 'student' => 9,
-             'dean' => 6, 'provost' => 9, 'vc' => 4, 'reports' => 9];
+             'dean' => 6, 'provost' => 9, 'vc' => 4, 'actions' => 9, 'reports' => 9];
 foreach ($_modules as $_mod => $_len) {
     $needle = '/' . $_mod . '/';
     if (strpos($current_path, $needle) !== false) {
@@ -532,6 +532,8 @@ foreach ($_modules as $_mod => $_len) {
                     <div class="dropdown-menu">
                         <a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a>
                         <a href="<?php echo $base_url; ?>/admin/reports/index.php">All Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
+                        <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Faculty Reports</a>
                     </div>
                 </li>
                 <li class="dropdown">
@@ -567,6 +569,9 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/hod/reports/lecturer_report.php">Lecturer Reports</a>
                         <a href="<?php echo $base_url; ?>/hod/reports/completion_report.php">Completion Report</a>
                     </div>
+                </li>
+                <li>
+                    <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
                 </li>
 
             <?php elseif ($user_role == ROLE_STUDENT): ?>
@@ -605,6 +610,13 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/quality/reports/trend_analysis.php">Trend Analysis</a>
                     </div>
                 </li>
+                <li class="dropdown">
+                    <a href="#">Corrective Actions ▾</a>
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/actions/index.php">All Corrective Actions</a>
+                        <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Faculty Reports</a>
+                    </div>
+                </li>
 
             <?php elseif ($user_role == ROLE_ADVISOR): ?>
                 <!-- Advisor Menu -->
@@ -623,6 +635,9 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/advisor/reports/my_courses.php">My Course Results</a>
                         <a href="<?php echo $base_url; ?>/advisor/reports/advisor_performance.php">My Performance</a>
                     </div>
+                </li>
+                <li>
+                    <a href="<?php echo $base_url; ?>/actions/index.php">Corrective Actions</a>
                 </li>
 
             <?php elseif ($user_role == ROLE_SECRETARY): ?>
@@ -669,6 +684,13 @@ foreach ($_modules as $_mod => $_len) {
                 <!-- Dean Menu -->
                 <li><a href="<?php echo $base_url; ?>/dean/index.php">My Faculty</a></li>
                 <li><a href="<?php echo $base_url; ?>/reports/explore.php">Results Explorer</a></li>
+                <li class="dropdown">
+                    <a href="#">Corrective Actions ▾</a>
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/actions/index.php">All Corrective Actions</a>
+                        <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Report</a>
+                    </div>
+                </li>
 
             <?php elseif ($user_role == ROLE_PROVOST || $user_role == ROLE_VC): ?>
                 <!-- Provost / Vice-Chancellor Menu -->
@@ -680,6 +702,13 @@ foreach ($_modules as $_mod => $_len) {
                         <a href="<?php echo $base_url; ?>/quality/reports/department_comparison.php">Department Comparison</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/institution_services.php">Institutional Services</a>
                         <a href="<?php echo $base_url; ?>/quality/reports/trend_analysis.php">Trend Analysis</a>
+                    </div>
+                </li>
+                <li class="dropdown">
+                    <a href="#">Corrective Actions ▾</a>
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/actions/faculty_report.php">ACA/RP/12 Faculty Reports</a>
+                        <a href="<?php echo $base_url; ?>/actions/index.php">All Corrective Actions</a>
                     </div>
                 </li>
             <?php endif; ?>
