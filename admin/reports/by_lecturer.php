@@ -2,6 +2,8 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_ADMIN){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -60,6 +62,17 @@ $report_data['overall_avg']=$overall['overall_avg'];
 $report_data['total_evaluations']=$overall['total_evaluations'];
 }
 }
+if($report_data&&ces_export_requested()){
+$sheet=[['Course code','Course name','Evaluations']];
+foreach($report_data['courses'] as $c)$sheet[]=[ces_x($c['course_code'],'s'),$c['course_name'],ces_x((int)$c['response_count'],'int')];
+ces_export_report($conn,'lecturer',
+'Lecturer Performance Report',[
+['Lecturer',$report_data['f_name'].' '.$report_data['l_name']],
+['Department',$report_data['dep_name']??''],
+['Overall average (1–5)',ces_x($report_data['overall_avg']!==null?(float)$report_data['overall_avg']:null,'dec')],
+['Total evaluations',ces_x((int)$report_data['total_evaluations'],'int')],
+],['Courses'=>$sheet],[['Courses','Only courses with at least '.MIN_RESPONSE_COUNT.' evaluations are listed.']]);
+}
 require_once '../../includes/header.php';
 ?>
 <style>
@@ -91,6 +104,7 @@ require_once '../../includes/header.php';
 </form>
 </div>
 <?php if($report_data): ?>
+<?php ces_export_buttons();?>
 <div class="report-container">
 <div class="lecturer-info">
 <h2 style="margin:0 0 10px 0"><?php echo htmlspecialchars($report_data['f_name'].' '.$report_data['l_name']);?></h2>

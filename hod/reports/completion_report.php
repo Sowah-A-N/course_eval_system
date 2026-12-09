@@ -2,6 +2,9 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/eligibility.php';
+require_once '../../includes/export.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_HOD){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -10,7 +13,7 @@ $page_title='Completion Report';
 // Tokenless: expected = eligible students for the course (dept+level);
 // completed = distinct course completions recorded this active period.
 $query="SELECT c.course_code,c.name,l.level_name,
-(SELECT COUNT(*) FROM user_details u WHERE u.role_id=".ROLE_STUDENT." AND u.is_active=1 AND u.department_id=c.department_id AND u.level_id=c.level_id)as total_tokens,
+".ces_course_denominator_sql('c')." as total_tokens,
 (SELECT COUNT(*) FROM evaluation_completions ec JOIN view_active_period ap ON ec.academic_year_id=ap.academic_year_id AND ec.semester_id=ap.semester_id WHERE ec.course_id=c.id AND ec.scope='course')as completed
 FROM courses c
 LEFT JOIN level l ON c.level_id=l.t_id
@@ -25,6 +28,12 @@ while($row=mysqli_fetch_assoc($result)){
 $row['completion_rate']=$row['total_tokens']>0?round(($row['completed']/$row['total_tokens'])*100,1):0;
 $courses[]=$row;
 }
+if(ces_export_requested()){
+$sheet=[['Course code','Course name','Level','Evaluations completed','Students expected','Completion (%)']];
+foreach($courses as $c)$sheet[]=[ces_x($c['course_code'],'s'),$c['name'],$c['level_name'],ces_x((int)$c['completed'],'int'),ces_x((int)$c['total_tokens'],'int'),ces_x((float)$c['completion_rate'],'pct')];
+$dep=mysqli_fetch_row(mysqli_query($conn,"SELECT dep_name FROM department WHERE t_id=".(int)$department_id))[0]??'';
+ces_export_report($conn,'completion','Course Completion Report',[['Department',$dep],['Period','Current semester']],['Courses'=>$sheet]);
+}
 require_once '../../includes/header.php';
 ?>
 <style>
@@ -37,6 +46,7 @@ require_once '../../includes/header.php';
 .progress-fill-mini{height:100%;background:linear-gradient(90deg,#667eea,#764ba2)}
 </style>
 <div class="page-header"><h1>Completion Report</h1><p>Evaluation completion status by course</p></div>
+<?php ces_export_buttons();?>
 <div class="completion-table">
 <table>
 <thead><tr><th scope="col">Course Code</th><th scope="col">Course Name</th><th scope="col">Level</th><th scope="col">Completed</th><th scope="col">Total</th><th scope="col">Completion Rate</th></tr></thead>

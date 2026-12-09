@@ -23,6 +23,8 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
 require_once '../../includes/csrf.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 
 // Start session and check login
 start_secure_session();
@@ -166,6 +168,21 @@ if (!$no_assignment) {
     mysqli_stmt_close($stmt);
 
     $overall_completion = $total_students > 0 ? round(($students_complete / $total_students) * 100, 1) : 0;
+}
+
+if (!$no_assignment && ces_export_requested()) {
+    $sheet = [['Level', 'Students', 'Finished all courses', 'Started, not finished', 'Not started', 'Finished (%)']];
+    foreach ($level_rows as $lr) {
+        $sheet[] = [$lr['level_name'], ces_x((int)$lr['total_students'], 'int'), ces_x((int)$lr['complete_students'], 'int'),
+            ces_x((int)$lr['inprog_students'], 'int'), ces_x((int)$lr['notstarted_students'], 'int'), ces_x((float)$lr['pct_complete'], 'pct')];
+    }
+    $sheet[] = ['All levels', ces_x($total_students, 'int'), ces_x($students_complete, 'int'), ces_x($students_incomplete, 'int'),
+        ces_x($students_not_started, 'int'), ces_x((float)$overall_completion, 'pct')];
+    ces_export_report($conn, 'completion', 'Evaluation Completion Report', [
+        ['Level', ces_export_pick($assigned_levels, 'level_id', $filter_level, 'level_name', 'All my levels')],
+        ['Class', ces_export_pick($classes, 't_id', $filter_class, 'class_name', 'All classes')],
+        ['Period', 'Current semester'],
+    ], ['By level' => $sheet], [['Counts', 'Shows how many students took part, never what they answered.']]);
 }
 
 // Set breadcrumb
@@ -386,6 +403,7 @@ require_once '../../includes/header.php';
     <h1>Evaluation Completion Report</h1>
     <p>Track student evaluation completion status</p>
 </div>
+<?php if (!$no_assignment) ces_export_buttons(); ?>
 
 <?php if ($no_assignment): ?>
     <!-- No Assignment Message -->

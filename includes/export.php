@@ -29,6 +29,76 @@ function ces_export_filename($parts, $ext)
     return ($name !== '' ? $name : 'report') . '_' . date('Y-m-d') . '.' . $ext;
 }
 
+/** The format asked for in the URL (?export=csv|xlsx), or null. */
+function ces_export_requested()
+{
+    $f = $_GET['export'] ?? '';
+    return ($f === 'csv' || $f === 'xlsx') ? $f : null;
+}
+
+/** "Download: Excel | CSV" links that keep the page's current filters. */
+function ces_export_buttons($style = '')
+{
+    $p = $_GET;
+    unset($p['export']);
+    echo '<div class="ces-dl" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:#666;margin:0 0 16px;' . $style . '">Download this report:';
+    $btn = 'background:#fff;color:#4c5bd4;border:1px solid #c7cffb;padding:6px 14px;border-radius:5px;text-decoration:none;font-weight:600;font-size:13px';
+    if (ces_export_xlsx_available()) {
+        echo ' <a style="' . $btn . '" href="?' . htmlspecialchars(http_build_query($p + ['export' => 'xlsx'])) . '">Excel (.xlsx)</a>';
+    }
+    echo ' <a style="' . $btn . '" href="?' . htmlspecialchars(http_build_query($p + ['export' => 'csv'])) . '">CSV</a></div>';
+}
+
+/**
+ * Finish a report download: add the "About this report" sheet, record it in
+ * the audit log, and send. $filters is a list of [label, value] pairs
+ * describing what the reader selected; $notes are extra [term, meaning] rows.
+ * CSV gets the first sheet only.
+ */
+function ces_export_report($conn, $key, $title, array $filters, array $sheets, array $notes = [])
+{
+    $format = ces_export_requested();
+    $about = [['Item', 'Value'], ['Report', $title]];
+    foreach ($filters as $fl) {
+        $about[] = [$fl[0], $fl[1]];
+    }
+    $about[] = ['Downloaded', date('j M Y, H:i')];
+    $about[] = ['Downloaded by', ($_SESSION['full_name'] ?? '') . ' (' . (ROLE_NAMES[$_SESSION['role_id'] ?? 0] ?? '') . ')'];
+    foreach ($notes as $n) {
+        $about[] = [$n[0], $n[1]];
+    }
+    $about[] = ['Anonymity', 'Ratings are shown only where at least ' . MIN_RESPONSE_COUNT . ' students responded; blank cells are hidden for that reason.'];
+    $sheets['About this report'] = $about;
+
+    if (function_exists('log_audit')) {
+        log_audit($conn, (int)($_SESSION['user_id'] ?? 0), 'REPORT_EXPORT', 'reports', 0, null, ['report' => $key, 'format' => $format]);
+    }
+    $parts = [$key];
+    foreach ($filters as $fl) {
+        if (!in_array($fl[1], ['All', 'All years', 'All semesters', 'All departments', ''], true)) {
+            $parts[] = $fl[1];
+        }
+    }
+    ces_export_send($format, array_slice($parts, 0, 4), $sheets);
+}
+
+/** Name of the selected item in a filter list (e.g. the chosen level), or $all when none is chosen. */
+function ces_export_pick(array $list, $id_key, $id, $label_key, $all)
+{
+    foreach ($list as $x) {
+        if ((int)$id > 0 && (int)$x[$id_key] === (int)$id) {
+            return $x[$label_key];
+        }
+    }
+    return $all;
+}
+
+/** Shorthand for a typed cell. */
+function ces_x($v, $t)
+{
+    return ['v' => $v, 't' => $t];
+}
+
 /** Send the sheets as a download and stop. $format is 'csv' or 'xlsx'. */
 function ces_export_send($format, $filename_parts, array $sheets)
 {

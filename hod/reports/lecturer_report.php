@@ -2,6 +2,8 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_HOD){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -28,6 +30,12 @@ while($row=mysqli_fetch_assoc($result)){
 $row['avg_rating']=$row['total_evals']>=MIN_RESPONSE_COUNT&&$row['avg_rating']?round($row['avg_rating'],2):null;
 $lecturers[]=$row;
 }
+if(ces_export_requested()){
+$sheet=[['Lecturer','Evaluations','Average rating (1–5)','Note']];
+foreach($lecturers as $l)$sheet[]=[$l['f_name'].' '.$l['l_name'],ces_x((int)$l['total_evals'],'int'),ces_x($l['avg_rating'],'dec'),$l['avg_rating']!==null?'':($l['total_evals']>0?'Too few evaluations to show':'No evaluations yet')];
+$dep=mysqli_fetch_row(mysqli_query($conn,"SELECT dep_name FROM department WHERE t_id=".(int)$department_id))[0]??'';
+ces_export_report($conn,'lecturers','Lecturer Performance Report',[['Department',$dep],['Period','All semesters']],['Lecturers'=>$sheet]);
+}
 require_once '../../includes/header.php';
 ?>
 <style>
@@ -41,6 +49,7 @@ require_once '../../includes/header.php';
 .rating-low{color:#dc3545;font-weight:bold}
 </style>
 <div class="page-header"><h1>Lecturer Performance Report</h1><p>Individual lecturer evaluation ratings</p></div>
+<?php ces_export_buttons();?>
 <div class="lecturer-table">
 <table>
 <thead><tr><th scope="col">Lecturer Name</th><th scope="col">Evaluations</th><th scope="col">Average Rating</th><th scope="col">Detail</th></tr></thead>
@@ -55,7 +64,7 @@ $class=$lec['avg_rating']>=4.0?'rating-high':($lec['avg_rating']>=3.0?'rating-me
 <?php else: ?>
 <span style="color:#999;font-style:italic"><?php echo $lec['total_evals']>0?'Insufficient data':'No data';?></span>
 <?php endif;?></td>
-<td><a href="course_report.php?lecturer_id=<?php echo $lec['user_id'];?>" style="color:#667eea;text-decoration:none;font-size:13px">View →</a></td>
+<td><a href="../../reports/explore.php?by=course&amp;lecturer_id=<?php echo $lec['user_id'];?>" style="color:#667eea;text-decoration:none;font-size:13px">View →</a></td>
 </tr>
 <?php endforeach;?>
 </tbody>

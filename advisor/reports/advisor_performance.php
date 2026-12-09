@@ -25,6 +25,8 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
 require_once '../../includes/csrf.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 
 // Start session and check login
 start_secure_session();
@@ -235,6 +237,29 @@ if (!$no_assignment) {
     }
 
     mysqli_stmt_close($stmt_overall);
+}
+
+if (ces_export_requested()) {
+    $filters = [
+        ['Level', ces_export_pick($assigned_levels, 'level_id', $filter_level, 'level_name', 'All my levels')],
+        ['Academic year', ces_export_pick($academic_years, 'academic_year_id', $filter_academic_year, 'year_label', 'All years')],
+        ['Semester', ces_export_pick($semesters, 'semester_id', $filter_semester, 'semester_name', 'All semesters')],
+        ['Ratings received', ces_x((int)$total_responses, 'int')],
+        ['Average rating (1–5)', ces_x($sufficient_data ? (float)$overall_rating : null, 'dec')],
+    ];
+    $periods = [['Semester', 'Average rating (1–5)', 'Score (%)', 'Ratings']];
+    $spread = [['Rating', 'Meaning', 'Number of ratings']];
+    if ($sufficient_data) {
+        foreach ($performance_by_period as $p) {
+            $periods[] = [$p['period'], ces_x((float)$p['avg_rating'], 'dec'), ces_x($p['avg_rating'] / RATING_MAX * 100, 'pct'), ces_x((int)$p['response_count'], 'int')];
+        }
+        foreach ($rating_distribution as $k => $n) {
+            $spread[] = [ces_x($k, 'int'), RATING_LABELS[$k], ces_x((int)$n, 'int')];
+        }
+    }
+    ces_export_report($conn, 'advisor_performance', 'My Advisor Performance', $filters,
+        ['By semester' => $periods, 'Spread of ratings' => $spread],
+        [['Source', 'Students rate their class advisor once per semester on the services evaluation.']]);
 }
 
 // Set breadcrumb
@@ -492,6 +517,7 @@ require_once '../../includes/header.php';
     <h1>My Advisor Performance</h1>
     <p>Student feedback on your performance as class advisor</p>
 </div>
+<?php if (!$no_assignment) ces_export_buttons(); ?>
 
 <?php if ($no_assignment): ?>
     <!-- No Assignment Message -->

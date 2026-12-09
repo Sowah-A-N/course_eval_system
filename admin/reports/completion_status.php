@@ -3,6 +3,8 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 start_secure_session();
 check_login();
 if($_SESSION['role_id'] !== ROLE_ADMIN){$_SESSION['flash_message']='Access denied. You do not have permission to view this page.';$_SESSION['flash_type']='error';header("Location:../../login.php");exit();}
@@ -29,22 +31,41 @@ $params=[];
 $types='';
 if($filter_dept>0){$where[]="u.department_id=?";$params[]=$filter_dept;$types.='i';}
 if($filter_level>0){$where[]="u.level_id=?";$params[]=$filter_level;$types.='i';}
-if($filter_year>0){$where[]="et.academic_year_id=?";$params[]=$filter_year;$types.='i';}
-if($filter_sem>0){$where[]="et.semester_id=?";$params[]=$filter_sem;$types.='i';}
 $where_clause=implode(' AND ',$where);
 // Tokenless: a student's eligible course evaluations = courses in their dept+level;
-// completed = their course completion records for the active period.
-$query="SELECT u.user_id,u.unique_id,d.dep_name,l.level_name,".ces_student_denominator_sql('u')." as total_tokens,(SELECT COUNT(*) FROM evaluation_completions ec JOIN view_active_period ap ON ec.academic_year_id=ap.academic_year_id AND ec.semester_id=ap.semester_id WHERE ec.student_user_id=u.user_id AND ec.scope='course')as completed_tokens FROM user_details u LEFT JOIN department d ON u.department_id=d.t_id LEFT JOIN level l ON u.level_id=l.t_id WHERE u.role_id=? AND $where_clause ORDER BY u.unique_id";
+// completed = their course completion records for the chosen period (the active
+// period when no year/semester is chosen).
+$period_sql='';$period_params=[];$period_types='';
+if($filter_year>0){$period_sql.=" AND ec.academic_year_id=?";$period_params[]=$filter_year;$period_types.='i';}
+if($filter_sem>0){$period_sql.=" AND ec.semester_id=?";$period_params[]=$filter_sem;$period_types.='i';}
+if($period_sql===''){$period_sql=" AND (ec.academic_year_id,ec.semester_id)=(SELECT ap.academic_year_id,ap.semester_id FROM view_active_period ap LIMIT 1)";}
+$query="SELECT u.user_id,u.unique_id,d.dep_name,l.level_name,".ces_student_denominator_sql('u')." as total_tokens,(SELECT COUNT(*) FROM evaluation_completions ec WHERE ec.student_user_id=u.user_id AND ec.scope='course'$period_sql)as completed_tokens FROM user_details u LEFT JOIN department d ON u.department_id=d.t_id LEFT JOIN level l ON u.level_id=l.t_id WHERE u.role_id=? AND $where_clause ORDER BY u.unique_id";
 $stmt=mysqli_prepare($conn,$query);
 $role_student=ROLE_STUDENT;
-$all_params=array_merge([$role_student],$params);
-$all_types='i'.$types;
+$all_params=array_merge($period_params,[$role_student],$params);
+$all_types=$period_types.'i'.$types;
 mysqli_stmt_bind_param($stmt,$all_types,...$all_params);
 mysqli_stmt_execute($stmt);
 $result=mysqli_stmt_get_result($stmt);
 $students=[];
 while($row=mysqli_fetch_assoc($result))$students[]=$row;
 mysqli_stmt_close($stmt);
+if(ces_export_requested()){
+$pick=function($list,$key,$id,$label,$all){foreach($list as $x){if($x[$key]==$id)return $x[$label];}return $all;};
+$sheet=[['Student ID','Department','Level','Courses evaluated','Courses to evaluate','Completion (%)','Status']];
+foreach($students as $s){
+$rate=$s['total_tokens']>0?$s['completed_tokens']/$s['total_tokens']*100:0;
+$done=$s['total_tokens']>0&&$s['completed_tokens']==$s['total_tokens'];
+$sheet[]=[ces_x($s['unique_id'],'s'),$s['dep_name'],$s['level_name'],ces_x((int)$s['completed_tokens'],'int'),ces_x((int)$s['total_tokens'],'int'),ces_x($rate,'pct'),$done?'Complete':'Incomplete'];
+}
+ces_export_report($conn,'completion_status','Student Completion Status',[
+['Department',$pick($departments,'t_id',$filter_dept,'dep_name','All departments')],
+['Level',$pick($levels,'t_id',$filter_level,'level_name','All')],
+['Academic year',$pick($academic_years,'academic_year_id',$filter_year,'academic_year','All years')],
+['Semester',$filter_sem||$filter_year?$pick($semesters,'semester_id',$filter_sem,'semester_name','All semesters'):'Current semester'],
+['Students',ces_x(count($students),'int')],
+],['Students'=>$sheet],[['Completion','Courses the student has evaluated ÷ courses they can evaluate. Shows who took part, never what they answered.']]);
+}
 require_once '../../includes/header.php';
 ?>
 <style>
@@ -113,6 +134,7 @@ require_once '../../includes/header.php';
 <a href="completion_status.php" class="btn btn-secondary">Reset</a>
 </form>
 </div>
+<?php ces_export_buttons();?>
 <div class="students-table">
 <table>
 <thead>

@@ -23,6 +23,8 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
 require_once '../../includes/csrf.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 
 // Start session and check login
 start_secure_session();
@@ -240,6 +242,32 @@ if (empty($level_ids)) {
         // Count total responses
         $total_responses = array_sum(array_column($category_stats, 'response_count'));
     }
+}
+
+if (ces_export_requested()) {
+    $filters = [
+        ['Level', ces_export_pick($assigned_levels, 'level_id', $filter_level, 'level_name', 'All my levels')],
+        ['Academic year', ces_export_pick($academic_years, 'academic_year_id', $filter_academic_year, 'year_label', 'All years')],
+        ['Semester', ces_export_pick($semesters, 'semester_id', $filter_semester, 'semester_name', 'All semesters')],
+        ['Evaluations', ces_x((int)$total_evaluations, 'int')],
+    ];
+    $cats = [['Category', 'Average (1–5)', 'Score (%)', 'Ratings', 'Lowest', 'Highest', 'Spread (std. dev.)']];
+    $qs = [['Category', 'Question', 'Average (1–5)', 'Score (%)', 'Ratings', 'Lowest', 'Highest', 'Spread (std. dev.)']];
+    if ($sufficient_data) {
+        foreach ($category_stats as $c) {
+            $cats[] = [$c['category'], ces_x((float)$c['avg_rating'], 'dec'), ces_x($c['avg_rating'] / RATING_MAX * 100, 'pct'),
+                ces_x((int)$c['response_count'], 'int'), ces_x((int)$c['min_rating'], 'int'), ces_x((int)$c['max_rating'], 'int'), ces_x((float)$c['std_rating'], 'dec')];
+        }
+        foreach ($question_stats as $qq) {
+            $has = (int)$qq['response_count'] > 0;
+            $qs[] = [$qq['category'], $qq['question_text'], ces_x($has ? (float)$qq['avg_rating'] : null, 'dec'),
+                ces_x($has ? $qq['avg_rating'] / RATING_MAX * 100 : null, 'pct'), ces_x((int)$qq['response_count'], 'int'),
+                ces_x($has ? (int)$qq['min_rating'] : null, 'int'), ces_x($has ? (int)$qq['max_rating'] : null, 'int'), ces_x($has ? (float)$qq['std_rating'] : null, 'dec')];
+        }
+    }
+    ces_export_report($conn, 'class_report', 'Class Performance Report', $filters,
+        ['Questions' => $qs, 'Categories' => $cats],
+        [['Spread (std. dev.)', 'How much students disagreed: near 0 means most gave the same rating; above 1 means opinions were split.']]);
 }
 
 // Set breadcrumb
@@ -479,6 +507,7 @@ require_once '../../includes/header.php';
     <h1>Class Performance Report</h1>
     <p>Evaluation statistics for your assigned classes</p>
 </div>
+<?php if (!$no_assignment) ces_export_buttons(); ?>
 
 <?php if ($no_assignment): ?>
     <!-- No Assignment Message -->

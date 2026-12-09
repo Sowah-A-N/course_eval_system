@@ -16,6 +16,9 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/eligibility.php';
+require_once '../../includes/export.php';
 
 start_secure_session();
 check_login();
@@ -66,11 +69,7 @@ if ($filter_semester > 0) {
 $query_stats = "
     SELECT
         (SELECT COUNT(*) FROM courses c2 WHERE c2.department_id = ?) as total_courses,
-        (SELECT COALESCE(SUM(
-                (SELECT COUNT(*) FROM user_details u
-                   WHERE u.role_id = " . ROLE_STUDENT . " AND u.is_active = 1
-                     AND u.department_id = c.department_id AND u.level_id = c.level_id)
-            ), 0)
+        (SELECT COALESCE(SUM(" . ces_course_denominator_sql('c') . "), 0)
          FROM courses c WHERE c.department_id = ?) as total_tokens,
         (SELECT COUNT(*) FROM evaluation_completions ec
             JOIN courses c ON ec.course_id = c.id
@@ -99,9 +98,7 @@ $query_courses = "
     SELECT
         c.course_code,
         c.name,
-        (SELECT COUNT(*) FROM user_details u
-            WHERE u.role_id = " . ROLE_STUDENT . " AND u.is_active = 1
-            AND u.department_id = c.department_id AND u.level_id = c.level_id) as total_tokens,
+        " . ces_course_denominator_sql('c') . " as total_tokens,
         (SELECT COUNT(DISTINCT ec.student_user_id) FROM evaluation_completions ec
             WHERE ec.course_id = c.id$comp_filter) as completed_tokens
     FROM courses c
@@ -128,6 +125,22 @@ while ($row = mysqli_fetch_assoc($result_courses)) {
     $courses[] = $row;
 }
 mysqli_stmt_close($stmt_courses);
+
+if (ces_export_requested()) {
+    $sheet = [['Course code', 'Course name', 'Evaluations completed', 'Students expected', 'Completion (%)']];
+    foreach ($courses as $c) {
+        $sheet[] = [ces_x($c['course_code'], 's'), $c['name'], ces_x((int)$c['completed_tokens'], 'int'), ces_x((int)$c['total_tokens'], 'int'), ces_x((float)$c['completion_rate'], 'pct')];
+    }
+    $dep = mysqli_fetch_row(mysqli_query($conn, "SELECT dep_name FROM department WHERE t_id=" . (int)$department_id))[0] ?? '';
+    ces_export_report($conn, 'evaluation_summary', 'Evaluation Summary Report', [
+        ['Department', $dep],
+        ['Academic year', ces_export_pick($academic_years, 'academic_year_id', $filter_year, 'year_label', 'All years')],
+        ['Semester', ces_export_pick($semesters, 'semester_id', $filter_semester, 'semester_name', 'All semesters')],
+        ['Courses', ces_x((int)$stats['total_courses'], 'int')],
+        ['Evaluations completed', ces_x((int)$stats['completed_tokens'], 'int')],
+        ['Overall completion (%)', ces_x((float)$completion_rate, 'pct')],
+    ], ['Courses' => $sheet], [['Students expected', 'Students who can evaluate the course today (its class, department, whole university, or seminar attendee list).']]);
+}
 
 require_once '../../includes/header.php';
 ?>
@@ -159,6 +172,7 @@ require_once '../../includes/header.php';
     <h1>Evaluation Summary Report</h1>
     <p>Department evaluation statistics and completion tracking</p>
 </div>
+<div class="no-print"><?php ces_export_buttons(); ?></div>
 
 <div class="no-print">
     <div class="filters-section">

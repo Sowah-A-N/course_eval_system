@@ -12,6 +12,8 @@ require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/eligibility.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 
 start_secure_session();
 check_login();
@@ -67,6 +69,19 @@ while ($row = mysqli_fetch_assoc($result)) {
 }
 mysqli_stmt_close($stmt);
 
+if (ces_export_requested()) {
+    $sheet = [['Semester', 'Evaluations', 'Possible evaluations', 'Completion (%)', 'Average rating (1–5)']];
+    foreach ($trends as $t) {
+        $sheet[] = [$t['semester_name'] . ' semester, ' . $t['year_label'], ces_x((int)$t['completed'], 'int'), ces_x((int)$t['total'], 'int'),
+            ces_x((float)$t['completion_rate'], 'pct'), ces_x((float)$t['avg_rating'], 'dec')];
+    }
+    ces_export_report($conn, 'trends', 'Trend Analysis Report', [['Scope', 'All courses, institution-wide']], ['Semesters' => $sheet], [
+        ['Possible evaluations', 'Every student who can evaluate each course today, added up over all courses.'],
+        ['Semesters listed', 'Only semesters with at least ' . MIN_RESPONSE_COUNT . ' evaluations.'],
+        ['More detail', 'The Results Explorer\'s "Semesters (trend)" view breaks this down by faculty, department, course or question.'],
+    ]);
+}
+
 // $breadcrumb = ['Dashboard' => '../index.php', 'Reports' => 'index.php', 'Trend Analysis' => ''];
 require_once '../../includes/header.php';
 ?>
@@ -88,6 +103,7 @@ require_once '../../includes/header.php';
     <h1>Trend Analysis Report</h1>
     <p>Track performance trends over time</p>
 </div>
+<?php ces_export_buttons(); ?>
 
 <?php if (empty($trends)): ?>
     <div style="text-align: center; padding: 60px; background: white; border-radius: 8px;">

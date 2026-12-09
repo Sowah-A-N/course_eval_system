@@ -16,6 +16,8 @@
 require_once '../../config/database.php';
 require_once '../../config/constants.php';
 require_once '../../includes/session.php';
+require_once '../../includes/audit.php';
+require_once '../../includes/export.php';
 
 start_secure_session();
 check_login();
@@ -105,6 +107,23 @@ $recent_students = [];
 while ($row = mysqli_fetch_assoc($result)) $recent_students[] = $row;
 mysqli_stmt_close($stmt);
 
+if (ces_export_requested()) {
+    $summary = [['Item', 'Total', 'Active'],
+        ['Students', ces_x((int)$stats['students']['total'], 'int'), ces_x((int)$stats['students']['active'], 'int')],
+        ['Lecturers', ces_x((int)$stats['lecturers']['total'], 'int'), ces_x((int)$stats['lecturers']['active'], 'int')],
+        ['Courses', ces_x((int)$stats['courses']['total'], 'int'), ''],
+        ['Classes', ces_x((int)$stats['classes']['total'], 'int'), '']];
+    $by_level = [['Level', 'Students']];
+    foreach ($students_by_level as $r) $by_level[] = [$r['level_name'], ces_x((int)$r['count'], 'int')];
+    $by_class = [['Class', 'Students']];
+    foreach ($students_by_class as $r) $by_class[] = [$r['class_name'], ces_x((int)$r['count'], 'int')];
+    $recent = [['Student ID', 'Name', 'Added on']];
+    foreach ($recent_students as $r) $recent[] = [ces_x($r['unique_id'], 's'), $r['f_name'] . ' ' . $r['l_name'], date('j M Y', strtotime($r['created_at']))];
+    ces_export_report($conn, 'department_overview', 'Department Overview Report',
+        [['Department', $department['dep_name'] ?? '']],
+        ['Summary' => $summary, 'Students by level' => $by_level, 'Students by class' => $by_class, 'Recently added' => $recent]);
+}
+
 require_once '../../includes/header.php';
 ?>
 
@@ -137,6 +156,7 @@ require_once '../../includes/header.php';
     <p><?php echo htmlspecialchars($department['dep_name']); ?> (<?php echo htmlspecialchars($department['dep_code']); ?>)</p>
     <p style="font-size: 14px; margin-top: 10px;">Generated on <?php echo date('F d, Y h:i A'); ?></p>
 </div>
+<div class="no-print"><?php ces_export_buttons(); ?></div>
 
 <div class="no-print" style="margin-bottom: 20px;">
     <button onclick="window.print()" class="btn btn-primary">🖨️ Print Report</button>
